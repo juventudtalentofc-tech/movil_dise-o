@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Inventario Mobile</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      position: fixed;
+      touch-action: pan-y;
+      overscroll-behavior: none;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      background: linear-gradient(135deg, #0f0f0f 0%, #1a1a1a 100%);
+      color: #fff;
+    }
+
+    .app-container {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Header */
+    .header {
+      background: linear-gradient(135deg, #1e1e1e 0%, #2d2d2d 100%);
+      padding: max(env(safe-area-inset-top), 15px) 20px 15px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+      z-index: 100;
+      position: relative;
+    }
+
+    .header h1 {
+      font-size: clamp(20px, 5vw, 24px);
+      background: linear-gradient(135deg, #00ccff, #9900ff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 10px;
+      font-weight: 800;
+    }
+
+    .search-box {
+      width: 100%;
+      padding: 12px 16px;
+      border: 2px solid #333;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.05);
+      color: #fff;
+      font-size: 16px;
+      transition: all 0.3s ease;
+      outline: none;
+    }
+
+    .search-box:focus {
+      border-color: #00ccff;
+      box-shadow: 0 0 20px rgba(0,204,255,0.3);
+      background: rgba(255,255,255,0.08);
+    }
+
+    /* Loading Screen */
+    .loading-screen {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: #0f0f0f;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 9999;
+      transition: opacity 0.5s ease, visibility 0.5s ease;
+    }
+
+    .loading-screen.hidden {
+      opacity: 0;
+      visibility: hidden;
+    }
+
+    .loader {
+      width: 90%;
+      max-width: 600px;
+    }
+
+    .loader svg {
+      width: 100%;
+      height: auto;
+    }
+
+    .trace-bg {
+      stroke: #333;
+      stroke-width: 1.8;
+      fill: none;
+    }
+
+    .trace-flow {
+      stroke-width: 1.8;
+      fill: none;
+      stroke-dasharray: 40 400;
+      stroke-dashoffset: 438;
+      filter: drop-shadow(0 0 6px currentColor);
+      animation: flow 3s cubic-bezier(0.5, 0, 0.9, 1) infinite;
+    }
+
+    .yellow { stroke: #ffea00; color: #ffea00; }
+    .blue { stroke: #00ccff; color: #00ccff; }
+    .green { stroke: #00ff15; color: #00ff15; }
+    .purple { stroke: #9900ff; color: #9900ff; }
+    .red { stroke: #ff3300; color: #ff3300; }
+
+    @keyframes flow {
+      to { stroke-dashoffset: 0; }
+    }
+
+    /* Pull to Refresh */
+    .pull-to-refresh {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 60px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: linear-gradient(180deg, rgba(0,204,255,0.2) 0%, transparent 100%);
+      transform: translateY(-100%);
+      transition: transform 0.3s ease;
+      z-index: 50;
+    }
+
+    .pull-to-refresh.active {
+      transform: translateY(0);
+    }
+
+    .refresh-icon {
+      width: 30px;
+      height: 30px;
+      border: 3px solid #00ccff;
+      border-top-color: transparent;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Content Area */
+    .content {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 20px;
+      padding-bottom: calc(20px + env(safe-area-inset-bottom));
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .stat-card {
+      background: linear-gradient(135deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 100%);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 16px;
+      padding: 16px;
+      backdrop-filter: blur(10px);
+      transition: all 0.3s ease;
+    }
+
+    .stat-card:active {
+      transform: scale(0.98);
+    }
+
+    .stat-value {
+      font-size: 28px;
+      font-weight: 800;
+      background: linear-gradient(135deg, #00ccff, #9900ff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 4px;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: rgba(255,255,255,0.6);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    /* Product Cards */
+    .products-list {
+      display: grid;
+      gap: 16px;
+    }
+
+    .product-card {
+      background: linear-gradient(135deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 100%);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 20px;
+      padding: 20px;
+      backdrop-filter: blur(10px);
+      transition: all 0.3s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .product-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -100%;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
+      transition: left 0.5s ease;
+    }
+
+    .product-card:active {
+      transform: scale(0.98);
+    }
+
+    .product-card:active::before {
+      left: 100%;
+    }
+
+    .product-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 12px;
+    }
+
+    .product-name {
+      font-size: 20px;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 4px;
+    }
+
+    .product-code {
+      font-size: 12px;
+      color: rgba(255,255,255,0.5);
+      font-family: 'Courier New', monospace;
+    }
+
+    .status-badge {
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .status-active {
+      background: rgba(0,255,21,0.2);
+      color: #00ff15;
+      border: 1px solid rgba(0,255,21,0.3);
+    }
+
+    .status-low {
+      background: rgba(255,234,0,0.2);
+      color: #ffea00;
+      border: 1px solid rgba(255,234,0,0.3);
+    }
+
+    .product-description {
+      color: rgba(255,255,255,0.7);
+      font-size: 14px;
+      line-height: 1.5;
+      margin-bottom: 16px;
+    }
+
+    .product-details {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .detail-item {
+      background: rgba(0,0,0,0.3);
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.05);
+    }
+
+    .detail-label {
+      font-size: 10px;
+      color: rgba(255,255,255,0.5);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 4px;
+    }
+
+    .detail-value {
+      font-size: 16px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .price-highlight {
+      background: linear-gradient(135deg, #00ccff, #9900ff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .product-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .category-tag {
+      background: rgba(153,0,255,0.2);
+      color: #9900ff;
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid rgba(153,0,255,0.3);
+    }
+
+    .stock-indicator {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .stock-bar {
+      width: 80px;
+      height: 6px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .stock-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #00ff15, #00ccff);
+      border-radius: 3px;
+      transition: width 0.5s ease;
+    }
+
+    .stock-fill.low {
+      background: linear-gradient(90deg, #ff3300, #ffea00);
+    }
+
+    .stock-text {
+      font-size: 12px;
+      font-weight: 600;
+      color: rgba(255,255,255,0.8);
+    }
+
+    .no-results {
+      text-align: center;
+      padding: 60px 20px;
+      color: rgba(255,255,255,0.5);
+    }
+
+    .no-results-icon {
+      font-size: 60px;
+      margin-bottom: 16px;
+      opacity: 0.3;
+    }
+  </style>
+</head>
+<body>
+  <div class="loading-screen" id="loadingScreen">
+    <div class="loader">
+      <svg viewBox="0 0 800 500" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="chipGradient" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#2d2d2d"></stop>
+            <stop offset="100%" stop-color="#0f0f0f"></stop>
+          </linearGradient>
+          <linearGradient id="textGradient" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#eeeeee"></stop>
+            <stop offset="100%" stop-color="#888888"></stop>
+          </linearGradient>
+          <linearGradient id="pinGradient" x1="1" y1="0" x2="0" y2="0">
+            <stop offset="0%" stop-color="#bbbbbb"></stop>
+            <stop offset="50%" stop-color="#888888"></stop>
+            <stop offset="100%" stop-color="#555555"></stop>
+          </linearGradient>
+        </defs>
+        <g id="traces">
+          <path d="M100 100 H200 V210 H326" class="trace-bg"></path>
+          <path d="M100 100 H200 V210 H326" class="trace-flow purple"></path>
+          <path d="M80 180 H180 V230 H326" class="trace-bg"></path>
+          <path d="M80 180 H180 V230 H326" class="trace-flow blue"></path>
+          <path d="M60 260 H150 V250 H326" class="trace-bg"></path>
+          <path d="M60 260 H150 V250 H326" class="trace-flow yellow"></path>
+          <path d="M100 350 H200 V270 H326" class="trace-bg"></path>
+          <path d="M100 350 H200 V270 H326" class="trace-flow green"></path>
+          <path d="M700 90 H560 V210 H474" class="trace-bg"></path>
+          <path d="M700 90 H560 V210 H474" class="trace-flow blue"></path>
+          <path d="M740 160 H580 V230 H474" class="trace-bg"></path>
+          <path d="M740 160 H580 V230 H474" class="trace-flow green"></path>
+          <path d="M720 250 H590 V250 H474" class="trace-bg"></path>
+          <path d="M720 250 H590 V250 H474" class="trace-flow red"></path>
+          <path d="M680 340 H570 V270 H474" class="trace-bg"></path>
+          <path d="M680 340 H570 V270 H474" class="trace-flow yellow"></path>
+        </g>
+        <rect x="330" y="190" width="140" height="100" rx="20" ry="20" fill="url(#chipGradient)" stroke="#222" stroke-width="3" filter="drop-shadow(0 0 6px rgba(0,0,0,0.8))"></rect>
+        <g>
+          <rect x="322" y="205" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+          <rect x="322" y="225" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+          <rect x="322" y="245" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+          <rect x="322" y="265" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+        </g>
+        <g>
+          <rect x="470" y="205" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+          <rect x="470" y="225" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+          <rect x="470" y="245" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+          <rect x="470" y="265" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+        </g>
+        <text x="400" y="240" font-family="Arial, sans-serif" font-size="22" fill="url(#textGradient)" text-anchor="middle" alignment-baseline="middle">Loading</text>
+        <circle cx="100" cy="100" r="5" fill="black"></circle>
+        <circle cx="80" cy="180" r="5" fill="black"></circle>
+        <circle cx="60" cy="260" r="5" fill="black"></circle>
+        <circle cx="100" cy="350" r="5" fill="black"></circle>
+        <circle cx="700" cy="90" r="5" fill="black"></circle>
+        <circle cx="740" cy="160" r="5" fill="black"></circle>
+        <circle cx="720" cy="250" r="5" fill="black"></circle>
+        <circle cx="680" cy="340" r="5" fill="black"></circle>
+      </svg>
+    </div>
+  </div>
+
+  <div class="app-container">
+    <div class="pull-to-refresh" id="pullToRefresh">
+      <div class="refresh-icon"></div>
+    </div>
+
+    <div class="header">
+      <h1>📦 Inventario Pro</h1>
+      <input type="text" class="search-box" id="searchInput" placeholder="🔍 Buscar producto...">
+    </div>
+
+    <div class="content" id="content">
+      <div class="stats-grid" id="statsGrid"></div>
+      <div class="products-list" id="productsList"></div>
+    </div>
+  </div>
+
+  <script>
+    // AQUÍ PUEDES COLOCAR TUS DATOS DE API
+    const API_DATA = [
+      {
+        "id": "1",
+        "codigo": "PROD-001",
+        "nombre": "iphone",
+        "descripcion": "Laptop ultradelgada con procesador Intel i7, 16GB RAM, 512GB SSD",
+        "categoria": "Tecnología",
+        "marca": "Dell",
+        "cantidad": 6,
+        "precio_compra": 1200,
+        "precio_venta": 1899.99,
+        "stock_minimo": 5,
+        "proveedor": "TecnoImport S.A.",
+        "ubicacion": "Almacén A - Estante 3",
+        "fecha_actualizacion": "2025-10-30T01:45:16.453Z",
+        "activo": true
+      },
+      {
+        "id": "2",
+        "codigo": "PROD-002",
+        "nombre": "iPhone 15 Pro",
+        "descripcion": "Smartphone Apple con cámara triple 48MP, 256GB almacenamiento",
+        "categoria": "Tecnología",
+        "marca": "Apple",
+        "cantidad": 8,
+        "precio_compra": 850,
+        "precio_venta": 1299.99,
+        "stock_minimo": 3,
+        "proveedor": "Apple Distribución",
+        "ubicacion": "Almacén B - Estante 1",
+        "fecha_creacion": "2024-01-15T10:35:00Z",
+        "fecha_actualizacion": "2024-01-15T10:35:00Z",
+        "activo": true
+      },
+      {
+        "id": "3",
+        "codigo": "PROD--6976",
+        "nombre": "Mesa de mueble",
+        "descripcion": "La mesa tiene el mejor diseño y una resistencia y 4 puesto",
+        "categoria": "Hogar",
+        "marca": "Jamar ",
+        "cantidad": 15,
+        "precio_compra": 800000,
+        "precio_venta": 1000000,
+        "stock_minimo": 5,
+        "proveedor": "Jamar S.A.S",
+        "ubicacion": "ALMACEN B - ESTANTE 3",
+        "fecha_creacion": "2025-10-30T00:33:20.917Z",
+        "fecha_actualizacion": "2025-10-30T00:33:20.917Z",
+        "activo": true
+      },
+      {
+        "id": "c5e9",
+        "codigo": "PROD-XXX-2715",
+        "nombre": "Ax4 - 100 fi",
+        "descripcion": "moto cilindraje 100",
+        "categoria": "Tecnología",
+        "marca": "susuki",
+        "cantidad": 9,
+        "precio_compra": 7000000,
+        "precio_venta": 8000000,
+        "stock_minimo": 5,
+        "proveedor": "Susuky",
+        "ubicacion": "Almacen 3 - Pasillo 3",
+        "fecha_creacion": "2025-10-30T01:43:22.683Z",
+        "fecha_actualizacion": "2025-10-30T01:43:22.683Z",
+        "activo": true
+      },
+      {
+        "id": "eb8b",
+        "codigo": "PROD-XXX-4148",
+        "nombre": "puerta",
+        "descripcion": "puerta para la habitacion en alta seguidad",
+        "categoria": "Hogar",
+        "marca": "ZIM",
+        "cantidad": 17,
+        "precio_compra": 10000,
+        "precio_venta": 11000,
+        "stock_minimo": 5,
+        "proveedor": "ALMACEN PRO",
+        "ubicacion": "almacen 2 - pasillo 4",
+        "fecha_creacion": "2025-10-30T02:27:55.172Z",
+        "fecha_actualizacion": "2025-10-30T02:27:55.172Z",
+        "activo": true
+      }
+    ];
+
+    let products = [...API_DATA];
+    let filteredProducts = [...products];
+
+    // Loading Screen
+    window.addEventListener('load', () => {
+      setTimeout(() => {
+        document.getElementById('loadingScreen').classList.add('hidden');
+        renderApp();
+      }, 2000);
+    });
+
+    // Pull to Refresh
+    let startY = 0;
+    let isPulling = false;
+    const content = document.getElementById('content');
+    const pullToRefresh = document.getElementById('pullToRefresh');
+
+    content.addEventListener('touchstart', (e) => {
+      if (content.scrollTop === 0) {
+        startY = e.touches[0].pageY;
+        isPulling = true;
+      }
+    });
+
+    content.addEventListener('touchmove', (e) => {
+      if (!isPulling) return;
+      const currentY = e.touches[0].pageY;
+      const diff = currentY - startY;
+      if (diff > 0 && content.scrollTop === 0) {
+        if (diff > 80) {
+          pullToRefresh.classList.add('active');
+        }
+      }
+    });
+
+    content.addEventListener('touchend', (e) => {
+      if (isPulling && pullToRefresh.classList.contains('active')) {
+        refreshData();
+      }
+      isPulling = false;
+      setTimeout(() => {
+        pullToRefresh.classList.remove('active');
+      }, 500);
+    });
+
+    function refreshData() {
+      setTimeout(() => {
+        products = [...API_DATA];
+        filteredProducts = [...products];
+        renderApp();
+      }, 1000);
+    }
+
+    // Search
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      const searchTerm = e.target.value.toLowerCase();
+      filteredProducts = products.filter(p => 
+        p.nombre.toLowerCase().includes(searchTerm) ||
+        p.codigo.toLowerCase().includes(searchTerm) ||
+        p.categoria.toLowerCase().includes(searchTerm) ||
+        p.marca.toLowerCase().includes(searchTerm)
+      );
+      renderProducts();
+    });
+
+    function renderApp() {
+      renderStats();
+      renderProducts();
+    }
+
+    function renderStats() {
+      const totalProducts = products.length;
+      const totalStock = products.reduce((sum, p) => sum + p.cantidad, 0);
+      const totalValue = products.reduce((sum, p) => sum + (p.precio_venta * p.cantidad), 0);
+      const lowStock = products.filter(p => p.cantidad <= p.stock_minimo).length;
+
+      document.getElementById('statsGrid').innerHTML = `
+        <div class="stat-card">
+          <div class="stat-value">${totalProducts}</div>
+          <div class="stat-label">Productos</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value">${totalStock}</div>
+          <div class="stat-label">Stock Total</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value">$${(totalValue / 1000000).toFixed(1)}M</div>
+          <div class="stat-label">Valor Total</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value">${lowStock}</div>
+          <div class="stat-label">Stock Bajo</div>
+        </div>
+      `;
+    }
+
+    function renderProducts() {
+      const productsList = document.getElementById('productsList');
+      
+      if (filteredProducts.length === 0) {
+        productsList.innerHTML = `
+          <div class="no-results">
+            <div class="no-results-icon">🔍</div>
+            <h3>No se encontraron productos</h3>
+            <p>Intenta con otra búsqueda</p>
+          </div>
+        `;
+        return;
+      }
+
+      productsList.innerHTML = filteredProducts.map(product => {
+        const stockPercentage = (product.cantidad / (product.stock_minimo * 3)) * 100;
+        const isLowStock = product.cantidad <= product.stock_minimo;
+        
+        return `
+          <div class="product-card">
+            <div class="product-header">
+              <div>
+                <div class="product-name">${product.nombre}</div>
+                <div class="product-code">${product.codigo}</div>
+              </div>
+              <div class="status-badge ${isLowStock ? 'status-low' : 'status-active'}">
+                ${isLowStock ? '⚠️ Bajo' : '✓ Activo'}
+              </div>
+            </div>
+            
+            <div class="product-description">${product.descripcion}</div>
+            
+            <div class="product-details">
+              <div class="detail-item">
+                <div class="detail-label">Marca</div>
+                <div class="detail-value">${product.marca}</div>
+              </div>
+              <div class="detail-item">
+                <div class="detail-label">Stock</div>
+                <div class="detail-value">${product.cantidad} uds</div>
+              </div>
+              <div class="detail-item">
+                <div class="detail-label">Precio Compra</div>
+                <div class="detail-value price-highlight">$${product.precio_compra.toLocaleString()}</div>
+              </div>
+              <div class="detail-item">
+                <div class="detail-label">Precio Venta</div>
+                <div class="detail-value price-highlight">$${product.precio_venta.toLocaleString()}</div>
+              </div>
+            </div>
+            
+            <div class="product-footer">
+              <div class="category-tag">${product.categoria}</div>
+              <div class="stock-indicator">
+                <div class="stock-bar">
+                  <div class="stock-fill ${isLowStock ? 'low' : ''}" style="width: ${Math.min(stockPercentage, 100)}%"></div>
+                </div>
+                <div class="stock-text">${product.cantidad}/${product.stock_minimo * 3}</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Prevent zoom
+    document.addEventListener('gesturestart', (e) => e.preventDefault());
+    document.addEventListener('gesturechange', (e) => e.preventDefault());
+    document.addEventListener('gestureend', (e) => e.preventDefault());
+  </script>
+</body>
+</html>
